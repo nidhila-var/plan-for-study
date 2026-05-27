@@ -708,6 +708,13 @@ a {
   transform: translateY(-2px);
 }
 
+.day.blank {
+  pointer-events: none;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .day strong {
   display: block;
   margin-bottom: 0.45rem;

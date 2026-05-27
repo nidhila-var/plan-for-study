@@ -1,4 +1,4 @@
-const CACHE_NAME = "studystreak-v3";
+const CACHE_NAME = "studystreak-v4";
 const APP_SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./assets/studystreak-hero.svg"];
 
 self.addEventListener("install", event => {

@@ -169,6 +169,18 @@ function dateForDay(day) {
   return `2026-05-${String(day).padStart(2, "0")}`;
 }
 
+function monthCells(year, monthIndex) {
+  const firstDay = new Date(year, monthIndex, 1);
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const leadingBlanks = (firstDay.getDay() + 6) % 7;
+  const cells = [
+    ...Array.from({ length: leadingBlanks }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1)
+  ];
+  const trailingBlanks = (7 - (cells.length % 7)) % 7;
+  return [...cells, ...Array.from({ length: trailingBlanks }, () => null)];
+}
+
 function dayFromDate(isoDate) {
   return Number(isoDate.split("-")[2]);
 }
@@ -382,7 +394,7 @@ function tasksPage() {
 }
 
 function calendarPage() {
-  const days = Array.from({ length: 35 }, (_, i) => i + 1);
+  const days = monthCells(2026, 4);
   const selectedTasks = state.tasks
     .filter(task => task.dueDate === state.selectedDate)
     .sort((a, b) => a.dueTime.localeCompare(b.dueTime));
@@ -583,6 +595,7 @@ function notesPanel() {
 }
 
 function dayCell(day) {
+  if (!day) return `<div class="day blank" aria-hidden="true"></div>`;
   const date = dateForDay(day);
   const events = state.tasks.filter(task => task.dueDate === date).sort((a, b) => a.dueTime.localeCompare(b.dueTime));
   return `<button class="day ${state.selectedDate === date ? "selected" : ""}" onclick="selectCalendarDate('${date}')"><strong>${day}</strong>${events.map(task => `<span class="calendar-pill" style="background:${task.color}">${displayTime(task.dueTime)} ${task.subject}</span>`).join("")}</button>`;
