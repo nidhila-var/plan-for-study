@@ -604,6 +604,27 @@ a {
   font-weight: 700;
 }
 
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  min-height: 2.75rem;
+  margin-bottom: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.toggle-row input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--primary);
+}
+
 .priority-high {
   background: rgba(239, 68, 68, 0.12);
   color: #dc2626;
@@ -725,6 +746,16 @@ a {
 .timeline-body {
   border-left: 3px solid var(--primary);
   padding-left: 0.75rem;
+}
+
+.empty-state {
+  display: grid;
+  gap: 0.75rem;
+  place-items: start;
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: rgba(99, 102, 241, 0.07);
 }
 
 .auth-wrap {
@@ -854,6 +885,8 @@ a {
 
 .modal-panel {
   width: min(560px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
   padding: 1.1rem;
   animation: rise 220ms ease both;
 }
@@ -1002,5 +1035,9 @@ footer {
     width: 0.6rem;
     height: 0.6rem;
     padding: 0;
+  }
+
+  .fab {
+    bottom: 5.2rem;
   }
 }

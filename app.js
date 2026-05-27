@@ -2,7 +2,22 @@ const state = {
   page: "landing",
   dark: localStorage.getItem("studystreak-theme") === "dark",
   authMode: "login",
-  selectedDate: 12,
+  selectedDate: "2026-05-26",
+  subjectFilter: "All subjects",
+  calendarMode: "Monthly",
+  profile: {
+    name: "Nidhila",
+    grade: "Grade 10",
+    color: "Indigo",
+    goal: "Finish homework before 8 PM"
+  },
+  settings: {
+    push: true,
+    email: true,
+    sync: false,
+    offline: true,
+    focusMinutes: 25
+  },
   tasks: [
     {
       id: 1,
@@ -11,8 +26,8 @@ const state = {
       icon: "Calculator",
       color: "#6366F1",
       priority: "High",
-      dueDate: "May 26",
-      dueTime: "6:30 PM",
+      dueDate: "2026-05-26",
+      dueTime: "18:30",
       status: "today",
       notes: "Review vertex form and upload notebook scan.",
       reminder: "1 hour before",
@@ -25,8 +40,8 @@ const state = {
       icon: "Atom",
       color: "#22C55E",
       priority: "Medium",
-      dueDate: "May 27",
-      dueTime: "9:00 AM",
+      dueDate: "2026-05-27",
+      dueTime: "09:00",
       status: "upcoming",
       notes: "Include photosynthesis data table.",
       reminder: "1 day before",
@@ -39,8 +54,8 @@ const state = {
       icon: "Book",
       color: "#F59E0B",
       priority: "Low",
-      dueDate: "May 29",
-      dueTime: "4:00 PM",
+      dueDate: "2026-05-29",
+      dueTime: "16:00",
       status: "upcoming",
       notes: "Add two questions for class discussion.",
       reminder: "Custom: 7:30 PM",
@@ -53,8 +68,8 @@ const state = {
       icon: "Pen",
       color: "#8B5CF6",
       priority: "High",
-      dueDate: "May 30",
-      dueTime: "11:59 PM",
+      dueDate: "2026-05-30",
+      dueTime: "23:59",
       status: "later",
       notes: "Draft thesis and three evidence points.",
       reminder: "Recurring weekly",
@@ -62,6 +77,16 @@ const state = {
     }
   ]
 };
+
+const persisted = readSavedState();
+if (persisted) {
+  Object.assign(state, persisted, {
+    page: state.page,
+    authMode: state.authMode,
+    dark: localStorage.getItem("studystreak-theme") === "dark"
+  });
+}
+state.tasks = state.tasks.map(normalizeTask);
 
 const icons = {
   Home: '<svg viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8v9.7a.5.5 0 0 1-.5.5H15v-6H9v6H3.5a.5.5 0 0 1-.5-.5z"/></svg>',
@@ -91,6 +116,72 @@ const navItems = [
 
 function icon(name) {
   return `<span class="svg-icon" aria-hidden="true">${icons[name] || icons.Check}</span>`;
+}
+
+function readSavedState() {
+  try {
+    return JSON.parse(localStorage.getItem("studystreak-data") || "null");
+  } catch {
+    return null;
+  }
+}
+
+function saveState() {
+  localStorage.setItem("studystreak-data", JSON.stringify({
+    selectedDate: state.selectedDate,
+    subjectFilter: state.subjectFilter,
+    calendarMode: state.calendarMode,
+    profile: state.profile,
+    settings: state.settings,
+    tasks: state.tasks
+  }));
+}
+
+function normalizeTask(task) {
+  const dateDigits = String(task.dueDate || "").match(/\d{1,2}$/);
+  const dueDate = /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate || "")
+    ? task.dueDate
+    : `2026-05-${String(Number(dateDigits?.[0]) || 31).padStart(2, "0")}`;
+  const timeMatch = String(task.dueTime || "").match(/^(\d{1,2}):(\d{2})(?:\s?(AM|PM))?$/i);
+  let dueTime = "17:00";
+  if (timeMatch) {
+    let hour = Number(timeMatch[1]);
+    const minute = timeMatch[2];
+    const suffix = timeMatch[3]?.toUpperCase();
+    if (suffix === "PM" && hour < 12) hour += 12;
+    if (suffix === "AM" && hour === 12) hour = 0;
+    dueTime = `${String(hour).padStart(2, "0")}:${minute}`;
+  }
+  return { ...task, dueDate, dueTime, status: task.status || statusForDate(dueDate) };
+}
+
+function displayDate(isoDate) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function displayTime(time) {
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(2026, 0, 1, hour, minute).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+function dateForDay(day) {
+  return `2026-05-${String(day).padStart(2, "0")}`;
+}
+
+function dayFromDate(isoDate) {
+  return Number(isoDate.split("-")[2]);
+}
+
+function statusForDate(isoDate) {
+  const day = dayFromDate(isoDate);
+  if (day <= 26) return "today";
+  if (day <= 30) return "upcoming";
+  return "later";
+}
+
+function filteredTasks() {
+  return state.tasks.filter(task => state.subjectFilter === "All subjects" || task.subject === state.subjectFilter);
 }
 
 function setPage(page) {
@@ -209,18 +300,21 @@ function landing() {
 
 function dashboard() {
   const incomplete = state.tasks.filter(t => !t.done);
+  const completed = state.tasks.filter(t => t.done).length;
+  const progress = Math.round((completed / Math.max(state.tasks.length, 1)) * 100);
+  const selectedDayTasks = state.tasks.filter(task => task.dueDate === state.selectedDate);
   return appShell(`
     <section class="page active">
       <div class="page-head">
-        <div><p class="subtle">Good evening, Nidhila</p><h2>Your study plan is 74% complete today</h2></div>
+        <div><p class="subtle">Good evening, ${state.profile.name}</p><h2>Your study plan is ${progress}% complete today</h2></div>
         <div class="section-actions">
-          <button class="btn success" onclick="toast('Focus mode started for 25 minutes')">${icon("Timer")} Start Pomodoro</button>
+          <button class="btn success" onclick="toast('Focus mode started for ${state.settings.focusMinutes} minutes')">${icon("Timer")} Start Pomodoro</button>
           <button class="btn" onclick="openTaskModal()">${icon("Plus")} Assignment</button>
         </div>
       </div>
       <div class="grid cols-4">
         ${stat("5.5h", "Study hours this week", "#6366F1", "+1.2h vs last week")}
-        ${stat("12", "Tasks completed", "#22C55E", "3 due today")}
+        ${stat(completed, "Tasks completed", "#22C55E", `${selectedDayTasks.length} due on selected day`)}
         ${stat("8", "Day streak", "#F59E0B", "7-day badge unlocked")}
         ${stat("640", "XP points", "#8B5CF6", "Level 6 Scholar")}
       </div>
@@ -238,9 +332,9 @@ function dashboard() {
         <aside class="grid">
           <div class="panel focus-card">
             <div class="panel-title"><h3>Today's Focus</h3><span class="tag">High priority</span></div>
-            <div class="progress-ring" style="--value:74"><span>74%</span></div>
-            <strong>Finish algebra worksheet before dinner.</strong>
-            <p class="subtle">AI suggestion: do 2 Pomodoro rounds, then review mistakes for 10 minutes.</p>
+            <div class="progress-ring" style="--value:${progress}"><span>${progress}%</span></div>
+            <strong>${incomplete[0]?.title || "All assignments are complete."}</strong>
+            <p class="subtle">AI suggestion: use a ${state.settings.focusMinutes}-minute focus session, then review notes for 10 minutes.</p>
           </div>
           <div class="panel focus-card">
             <div class="flame">^</div>
@@ -261,12 +355,15 @@ function dashboard() {
 }
 
 function tasksPage() {
+  const subjects = ["All subjects", "Math", "Science", "English", "History"];
   return appShell(`
     <section class="page active">
       <div class="page-head">
         <div><p class="subtle">Homework planner</p><h2>Organize assignments by focus window</h2></div>
         <div class="section-actions">
-          <select aria-label="Filter subject"><option>All subjects</option><option>Math</option><option>Science</option><option>English</option></select>
+          <select aria-label="Filter subject" onchange="setSubjectFilter(this.value)">
+            ${subjects.map(subject => `<option ${state.subjectFilter === subject ? "selected" : ""}>${subject}</option>`).join("")}
+          </select>
           <button class="btn primary" onclick="openTaskModal()">${icon("Plus")} Add assignment</button>
         </div>
       </div>
@@ -286,11 +383,17 @@ function tasksPage() {
 
 function calendarPage() {
   const days = Array.from({ length: 35 }, (_, i) => i + 1);
+  const selectedTasks = state.tasks
+    .filter(task => task.dueDate === state.selectedDate)
+    .sort((a, b) => a.dueTime.localeCompare(b.dueTime));
   return appShell(`
     <section class="page active">
       <div class="page-head">
         <div><p class="subtle">Calendar view</p><h2>May 2026 deadlines and focus blocks</h2></div>
-        <div class="section-actions"><button class="btn">Monthly</button><button class="btn">Weekly</button><button class="btn primary">Timeline</button></div>
+        <div class="section-actions">
+          ${["Monthly", "Weekly", "Timeline"].map(mode => `<button class="btn ${state.calendarMode === mode ? "primary" : ""}" onclick="setCalendarMode('${mode}')">${mode}</button>`).join("")}
+          <button class="btn success" onclick="openTaskModal(null, state.selectedDate)">${icon("Plus")} Add to ${displayDate(state.selectedDate)}</button>
+        </div>
       </div>
       <div class="grid cols-2">
         <div class="panel">
@@ -300,13 +403,8 @@ function calendarPage() {
           </div>
         </div>
         <div class="panel">
-          <div class="panel-title"><h3>Timeline schedule</h3><span class="tag">May ${state.selectedDate}</span></div>
-          <div class="timeline">
-            ${timeline("4:00 PM", "Pomodoro: algebra practice", "#6366F1")}
-            ${timeline("5:10 PM", "Biology lab notes review", "#22C55E")}
-            ${timeline("7:30 PM", "Custom reminder: English outline", "#8B5CF6")}
-            ${timeline("8:00 PM", "Focus mode and notes cleanup", "#F59E0B")}
-          </div>
+          <div class="panel-title"><h3>${state.calendarMode} schedule</h3><span class="tag">${displayDate(state.selectedDate)}</span></div>
+          ${selectedTasks.length ? `<div class="timeline">${selectedTasks.map(task => timeline(displayTime(task.dueTime), task.title, task.color, task)).join("")}</div>` : emptyDay()}
         </div>
       </div>
     </section>
@@ -341,21 +439,23 @@ function settingsPage() {
     <section class="page active">
       <div class="page-head"><div><p class="subtle">Settings and profile</p><h2>Customize your StudyStreak workspace</h2></div></div>
       <div class="grid cols-2">
-        <div class="panel">
+        <form class="panel" onsubmit="saveProfile(event)">
           <div class="panel-title"><h3>Profile customization</h3>${icon("User")}</div>
-          <div class="field"><label>Display name</label><input value="Nidhila" /></div>
-          <div class="field"><label>Grade or year</label><input value="Grade 10" /></div>
-          <div class="field"><label>Favorite focus color</label><select><option>Indigo</option><option>Violet</option><option>Green</option></select></div>
-          <button class="btn primary" onclick="toast('Profile saved')">Save profile</button>
-        </div>
-        <div class="panel">
+          <div class="field"><label>Display name</label><input name="name" value="${state.profile.name}" /></div>
+          <div class="field"><label>Grade or year</label><input name="grade" value="${state.profile.grade}" /></div>
+          <div class="field"><label>Daily study goal</label><input name="goal" value="${state.profile.goal}" /></div>
+          <div class="field"><label>Favorite focus color</label><select name="color">${["Indigo", "Violet", "Green", "Amber"].map(color => `<option ${state.profile.color === color ? "selected" : ""}>${color}</option>`).join("")}</select></div>
+          <button class="btn primary">Save profile</button>
+        </form>
+        <form class="panel" onsubmit="saveSettings(event)">
           <div class="panel-title"><h3>Reminder system</h3>${icon("Bell")}</div>
-          <label class="tag"><input type="checkbox" checked /> Browser push notifications</label><br><br>
-          <label class="tag"><input type="checkbox" checked /> Email reminder integration</label><br><br>
-          <label class="tag"><input type="checkbox" /> Sync across devices</label><br><br>
-          <label class="tag"><input type="checkbox" checked /> Offline support</label><br><br>
-          <button class="btn" onclick="requestNotify()">Test notification</button>
-        </div>
+          <label class="toggle-row"><input name="push" type="checkbox" ${state.settings.push ? "checked" : ""} /> Browser push notifications</label>
+          <label class="toggle-row"><input name="email" type="checkbox" ${state.settings.email ? "checked" : ""} /> Email reminder integration</label>
+          <label class="toggle-row"><input name="sync" type="checkbox" ${state.settings.sync ? "checked" : ""} /> Sync across devices</label>
+          <label class="toggle-row"><input name="offline" type="checkbox" ${state.settings.offline ? "checked" : ""} /> Offline support</label>
+          <div class="field"><label>Pomodoro length</label><input name="focusMinutes" type="number" min="5" max="90" value="${state.settings.focusMinutes}" /></div>
+          <div class="section-actions"><button class="btn primary">Save settings</button><button type="button" class="btn" onclick="requestNotify()">Test notification</button></div>
+        </form>
         <div class="panel">
           <div class="panel-title"><h3>Authentication</h3><span class="tag">Firebase/Auth0-ready UI</span></div>
           <p class="subtle">Sign up, login, Google authentication, forgot password, and account settings flows are represented in the interface.</p><br>
@@ -451,7 +551,7 @@ function taskCard(task) {
         <div class="task-meta">
           <span class="tag"><span class="subject-dot" style="--subject:${task.color}"></span>${task.subject}</span>
           <span class="tag priority-${task.priority.toLowerCase()}">${task.priority}</span>
-          <span class="tag">${task.dueDate} - ${task.dueTime}</span>
+          <span class="tag">${displayDate(task.dueDate)} - ${displayTime(task.dueTime)}</span>
           <span class="tag">${task.reminder}</span>
         </div>
         <p class="subtle" style="margin-top:.45rem">${task.notes}</p>
@@ -466,7 +566,7 @@ function taskCard(task) {
 }
 
 function column(status, title, subtitle) {
-  const tasks = state.tasks.filter(task => task.status === status);
+  const tasks = filteredTasks().filter(task => task.status === status);
   return `<section class="panel column"><div class="column-head"><div><strong>${title}</strong><p class="subtle">${subtitle}</p></div><span class="tag">${tasks.length}</span></div><div class="drop-zone" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="dropTask(event, '${status}')">${tasks.map(taskCard).join("")}</div></section>`;
 }
 
@@ -483,30 +583,37 @@ function notesPanel() {
 }
 
 function dayCell(day) {
-  const events = state.tasks.filter((_, index) => (day + index) % 9 === 0 || day === 26 + index);
-  return `<button class="day ${state.selectedDate === day ? "selected" : ""}" onclick="state.selectedDate=${day}; render()"><strong>${day}</strong>${events.map(task => `<span class="calendar-pill" style="background:${task.color}">${task.subject}</span>`).join("")}</button>`;
+  const date = dateForDay(day);
+  const events = state.tasks.filter(task => task.dueDate === date).sort((a, b) => a.dueTime.localeCompare(b.dueTime));
+  return `<button class="day ${state.selectedDate === date ? "selected" : ""}" onclick="selectCalendarDate('${date}')"><strong>${day}</strong>${events.map(task => `<span class="calendar-pill" style="background:${task.color}">${displayTime(task.dueTime)} ${task.subject}</span>`).join("")}</button>`;
 }
 
-function timeline(time, title, color) {
-  return `<div class="timeline-item"><div class="timeline-time">${time}</div><div class="timeline-body" style="border-color:${color}"><strong>${title}</strong><p class="subtle">Reminder, notes, and completion tracking are linked.</p></div></div>`;
+function timeline(time, title, color, task = null) {
+  return `<div class="timeline-item"><div class="timeline-time">${time}</div><div class="timeline-body" style="border-color:${color}"><strong>${title}</strong><p class="subtle">${task ? `${task.subject} - ${task.priority} priority - ${task.reminder}` : "Reminder, notes, and completion tracking are linked."}</p>${task ? `<button class="mini-btn" onclick="editTask(${task.id})">Edit</button>` : ""}</div></div>`;
 }
 
-function openTaskModal(task = null) {
+function emptyDay() {
+  return `<div class="empty-state"><strong>No assignments on this date yet.</strong><p class="subtle">Add one directly to this day and it will appear on the calendar immediately.</p><button class="btn primary" onclick="openTaskModal(null, state.selectedDate)">${icon("Plus")} Add assignment here</button></div>`;
+}
+
+function openTaskModal(task = null, date = null) {
   const modal = document.getElementById("taskModal");
   if (!modal) return;
+  const dueDate = task?.dueDate || date || state.selectedDate || "2026-05-31";
+  const dueTime = task?.dueTime || "17:00";
   modal.innerHTML = `
     <form class="modal-panel" onsubmit="saveTask(event, ${task ? task.id : "null"})">
       <div class="panel-title"><h3>${task ? "Edit assignment" : "Add assignment"}</h3><button type="button" class="mini-btn" onclick="closeTaskModal()">Close</button></div>
       <div class="field"><label>Title</label><input name="title" required value="${task ? task.title : ""}" placeholder="Chapter 6 review questions" /></div>
       <div class="form-row">
-        <div class="field" style="flex:1"><label>Subject</label><select name="subject"><option>Math</option><option>Science</option><option>English</option><option>History</option></select></div>
-        <div class="field" style="flex:1"><label>Priority</label><select name="priority"><option>High</option><option>Medium</option><option>Low</option></select></div>
+        <div class="field" style="flex:1"><label>Subject</label><select name="subject">${["Math", "Science", "English", "History"].map(subject => `<option ${task?.subject === subject ? "selected" : ""}>${subject}</option>`).join("")}</select></div>
+        <div class="field" style="flex:1"><label>Priority</label><select name="priority">${["High", "Medium", "Low"].map(priority => `<option ${task?.priority === priority ? "selected" : ""}>${priority}</option>`).join("")}</select></div>
       </div>
       <div class="form-row">
-        <div class="field" style="flex:1"><label>Due date</label><input name="dueDate" value="${task ? task.dueDate : "May 31"}" /></div>
-        <div class="field" style="flex:1"><label>Due time</label><input name="dueTime" value="${task ? task.dueTime : "5:00 PM"}" /></div>
+        <div class="field" style="flex:1"><label>Due date</label><input name="dueDate" type="date" value="${dueDate}" /></div>
+        <div class="field" style="flex:1"><label>Due time</label><input name="dueTime" type="time" value="${dueTime}" /></div>
       </div>
-      <div class="field"><label>Reminder</label><select name="reminder"><option>1 hour before</option><option>1 day before</option><option>Custom reminder</option><option>Recurring weekly</option></select></div>
+      <div class="field"><label>Reminder</label><select name="reminder">${["1 hour before", "1 day before", "Custom reminder", "Recurring weekly"].map(reminder => `<option ${task?.reminder === reminder ? "selected" : ""}>${reminder}</option>`).join("")}</select></div>
       <div class="field"><label>Notes/resources</label><textarea name="notes" rows="4" placeholder="Add links, teacher notes, or rubric details">${task ? task.notes : ""}</textarea></div>
       <button class="btn primary" style="width:100%">Save assignment</button>
     </form>
@@ -533,11 +640,13 @@ function saveTask(event, id) {
     dueTime: data.get("dueTime"),
     reminder: data.get("reminder"),
     notes: data.get("notes") || "No notes attached yet.",
-    status: "today",
+    status: statusForDate(data.get("dueDate")),
     done: false
   };
-  if (id) state.tasks = state.tasks.map(task => task.id === id ? { ...task, ...payload, id } : task);
+  if (id) state.tasks = state.tasks.map(task => task.id === id ? { ...task, ...payload, id, done: task.done } : task);
   else state.tasks.unshift(payload);
+  state.selectedDate = payload.dueDate;
+  saveState();
   closeTaskModal();
   render();
   toast("Assignment saved");
@@ -550,12 +659,14 @@ function editTask(id) {
 
 function deleteTask(id) {
   state.tasks = state.tasks.filter(task => task.id !== id);
+  saveState();
   render();
   toast("Assignment deleted");
 }
 
 function toggleDone(id) {
   state.tasks = state.tasks.map(task => task.id === id ? { ...task, done: !task.done } : task);
+  saveState();
   render();
   toast("Progress updated");
 }
@@ -568,8 +679,56 @@ function dropTask(event, status) {
   event.preventDefault();
   const id = Number(event.dataTransfer.getData("text/plain"));
   state.tasks = state.tasks.map(task => task.id === id ? { ...task, status } : task);
+  saveState();
   render();
   toast("Assignment moved");
+}
+
+function setSubjectFilter(subject) {
+  state.subjectFilter = subject;
+  saveState();
+  render();
+}
+
+function selectCalendarDate(date) {
+  state.selectedDate = date;
+  saveState();
+  render();
+}
+
+function setCalendarMode(mode) {
+  state.calendarMode = mode;
+  saveState();
+  render();
+}
+
+function saveProfile(event) {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  state.profile = {
+    name: data.get("name") || "Student",
+    grade: data.get("grade") || "Student",
+    goal: data.get("goal") || "Study consistently",
+    color: data.get("color") || "Indigo"
+  };
+  saveState();
+  render();
+  toast("Profile saved");
+}
+
+function saveSettings(event) {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  state.settings = {
+    push: data.has("push"),
+    email: data.has("email"),
+    sync: data.has("sync"),
+    offline: data.has("offline"),
+    focusMinutes: Math.max(5, Math.min(90, Number(data.get("focusMinutes")) || 25))
+  };
+  saveState();
+  render();
+  toast("Settings saved");
 }
 
 function requestNotify() {
