@@ -180,6 +180,17 @@ a {
   transition: 180ms ease;
 }
 
+.month-picker {
+  min-height: 2.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.7rem;
+  color: var(--ink);
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  font-weight: 700;
+}
+
 .icon-btn {
   width: 2.45rem;
   height: 2.45rem;

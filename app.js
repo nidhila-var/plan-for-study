@@ -3,6 +3,7 @@ const state = {
   dark: localStorage.getItem("studystreak-theme") === "dark",
   authMode: "login",
   selectedDate: "2026-05-26",
+  visibleMonth: "2026-05",
   subjectFilter: "All subjects",
   calendarMode: "Monthly",
   profile: {
@@ -87,6 +88,7 @@ if (persisted) {
   });
 }
 state.tasks = state.tasks.map(normalizeTask);
+state.visibleMonth = state.visibleMonth || state.selectedDate.slice(0, 7);
 
 const icons = {
   Home: '<svg viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8v9.7a.5.5 0 0 1-.5.5H15v-6H9v6H3.5a.5.5 0 0 1-.5-.5z"/></svg>',
@@ -129,6 +131,7 @@ function readSavedState() {
 function saveState() {
   localStorage.setItem("studystreak-data", JSON.stringify({
     selectedDate: state.selectedDate,
+    visibleMonth: state.visibleMonth,
     subjectFilter: state.subjectFilter,
     calendarMode: state.calendarMode,
     profile: state.profile,
@@ -165,8 +168,23 @@ function displayTime(time) {
   return new Date(2026, 0, 1, hour, minute).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-function dateForDay(day) {
-  return `2026-05-${String(day).padStart(2, "0")}`;
+function parseIsoDate(isoDate) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function dateForDay(year, monthIndex, day) {
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function visibleMonthParts() {
+  const [year, month] = state.visibleMonth.split("-").map(Number);
+  return { year, monthIndex: month - 1 };
+}
+
+function monthLabel(monthKey) {
+  const [year, month] = monthKey.split("-").map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
 function monthCells(year, monthIndex) {
@@ -186,9 +204,13 @@ function dayFromDate(isoDate) {
 }
 
 function statusForDate(isoDate) {
-  const day = dayFromDate(isoDate);
-  if (day <= 26) return "today";
-  if (day <= 30) return "upcoming";
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = parseIsoDate(isoDate);
+  due.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((due - today) / 86400000);
+  if (diffDays <= 0) return "today";
+  if (diffDays <= 7) return "upcoming";
   return "later";
 }
 
@@ -394,15 +416,19 @@ function tasksPage() {
 }
 
 function calendarPage() {
-  const days = monthCells(2026, 4);
+  const { year, monthIndex } = visibleMonthParts();
+  const days = monthCells(year, monthIndex);
   const selectedTasks = state.tasks
     .filter(task => task.dueDate === state.selectedDate)
     .sort((a, b) => a.dueTime.localeCompare(b.dueTime));
   return appShell(`
     <section class="page active">
       <div class="page-head">
-        <div><p class="subtle">Calendar view</p><h2>May 2026 deadlines and focus blocks</h2></div>
+        <div><p class="subtle">Calendar view</p><h2>${monthLabel(state.visibleMonth)} deadlines and focus blocks</h2></div>
         <div class="section-actions">
+          <button class="btn" onclick="changeMonth(-1)">Previous</button>
+          <input class="month-picker" type="month" value="${state.visibleMonth}" onchange="setVisibleMonth(this.value)" aria-label="Choose month and year" />
+          <button class="btn" onclick="changeMonth(1)">Next</button>
           ${["Monthly", "Weekly", "Timeline"].map(mode => `<button class="btn ${state.calendarMode === mode ? "primary" : ""}" onclick="setCalendarMode('${mode}')">${mode}</button>`).join("")}
           <button class="btn success" onclick="openTaskModal(null, state.selectedDate)">${icon("Plus")} Add to ${displayDate(state.selectedDate)}</button>
         </div>
@@ -411,7 +437,7 @@ function calendarPage() {
         <div class="panel">
           <div class="calendar-grid">
             ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(d => `<strong class="subtle">${d}</strong>`).join("")}
-            ${days.map(dayCell).join("")}
+            ${days.map(day => dayCell(day, year, monthIndex)).join("")}
           </div>
         </div>
         <div class="panel">
@@ -594,9 +620,9 @@ function notesPanel() {
   return `<div class="panel"><div class="panel-title"><h3>Notes and resources</h3><span class="tag">Attach</span></div><div class="field"><textarea rows="5">Paste links, rubric notes, or teacher resources here.</textarea></div><button class="btn" onclick="toast('Notes saved')">Save notes</button></div>`;
 }
 
-function dayCell(day) {
+function dayCell(day, year, monthIndex) {
   if (!day) return `<div class="day blank" aria-hidden="true"></div>`;
-  const date = dateForDay(day);
+  const date = dateForDay(year, monthIndex, day);
   const events = state.tasks.filter(task => task.dueDate === date).sort((a, b) => a.dueTime.localeCompare(b.dueTime));
   return `<button class="day ${state.selectedDate === date ? "selected" : ""}" onclick="selectCalendarDate('${date}')"><strong>${day}</strong>${events.map(task => `<span class="calendar-pill" style="background:${task.color}">${displayTime(task.dueTime)} ${task.subject}</span>`).join("")}</button>`;
 }
@@ -659,6 +685,7 @@ function saveTask(event, id) {
   if (id) state.tasks = state.tasks.map(task => task.id === id ? { ...task, ...payload, id, done: task.done } : task);
   else state.tasks.unshift(payload);
   state.selectedDate = payload.dueDate;
+  state.visibleMonth = payload.dueDate.slice(0, 7);
   saveState();
   closeTaskModal();
   render();
@@ -705,6 +732,7 @@ function setSubjectFilter(subject) {
 
 function selectCalendarDate(date) {
   state.selectedDate = date;
+  state.visibleMonth = date.slice(0, 7);
   saveState();
   render();
 }
@@ -713,6 +741,23 @@ function setCalendarMode(mode) {
   state.calendarMode = mode;
   saveState();
   render();
+}
+
+function setVisibleMonth(monthKey) {
+  if (!monthKey) return;
+  state.visibleMonth = monthKey;
+  const [year, month] = monthKey.split("-").map(Number);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const selectedDay = Math.min(dayFromDate(state.selectedDate), daysInMonth);
+  state.selectedDate = `${monthKey}-${String(selectedDay).padStart(2, "0")}`;
+  saveState();
+  render();
+}
+
+function changeMonth(offset) {
+  const { year, monthIndex } = visibleMonthParts();
+  const next = new Date(year, monthIndex + offset, 1);
+  setVisibleMonth(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`);
 }
 
 function saveProfile(event) {
