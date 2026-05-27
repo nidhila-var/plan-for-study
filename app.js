@@ -19,6 +19,12 @@ const state = {
     offline: true,
     focusMinutes: 25
   },
+  studySessions: [
+    { id: 101, date: "2026-05-24", subject: "Math", minutes: 45 },
+    { id: 102, date: "2026-05-25", subject: "Science", minutes: 30 },
+    { id: 103, date: "2026-05-26", subject: "Math", minutes: 50 },
+    { id: 104, date: "2026-05-27", subject: "English", minutes: 35 }
+  ],
   tasks: [
     {
       id: 1,
@@ -136,6 +142,7 @@ function saveState() {
     calendarMode: state.calendarMode,
     profile: state.profile,
     settings: state.settings,
+    studySessions: state.studySessions,
     tasks: state.tasks
   }));
 }
@@ -216,6 +223,60 @@ function statusForDate(isoDate) {
 
 function filteredTasks() {
   return state.tasks.filter(task => state.subjectFilter === "All subjects" || task.subject === state.subjectFilter);
+}
+
+function subjectColor(subject) {
+  return { Math: "#6366F1", Science: "#22C55E", English: "#8B5CF6", History: "#F59E0B" }[subject] || "#6366F1";
+}
+
+function weekDates(anchorIso = state.selectedDate) {
+  const anchor = parseIsoDate(anchorIso);
+  const mondayOffset = (anchor.getDay() + 6) % 7;
+  const monday = new Date(anchor);
+  monday.setDate(anchor.getDate() - mondayOffset);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + index);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  });
+}
+
+function analyticsData() {
+  const tasks = state.tasks;
+  const sessions = state.studySessions || [];
+  const completed = tasks.filter(task => task.done).length;
+  const completionRate = Math.round((completed / Math.max(tasks.length, 1)) * 100);
+  const totalMinutes = sessions.reduce((sum, session) => sum + Number(session.minutes || 0), 0);
+  const totalHours = totalMinutes / 60;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const atRisk = tasks.filter(task => {
+    if (task.done) return false;
+    const due = parseIsoDate(task.dueDate);
+    due.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((due - today) / 86400000);
+    return diffDays <= 2 || task.priority === "High";
+  }).length;
+  const subjects = [...new Set([...tasks.map(task => task.subject), ...sessions.map(session => session.subject)])];
+  const subjectStats = subjects.map(subject => {
+    const subjectTasks = tasks.filter(task => task.subject === subject);
+    const subjectCompleted = subjectTasks.filter(task => task.done).length;
+    const minutes = sessions.filter(session => session.subject === subject).reduce((sum, session) => sum + Number(session.minutes || 0), 0);
+    const productivity = Math.round(((subjectCompleted / Math.max(subjectTasks.length, 1)) * 60) + Math.min(40, minutes / 6));
+    return {
+      subject,
+      color: subjectColor(subject),
+      tasks: subjectTasks.length,
+      completed: subjectCompleted,
+      minutes,
+      productivity: Math.min(100, productivity)
+    };
+  }).sort((a, b) => b.productivity - a.productivity);
+  const week = weekDates();
+  const studyByDay = week.map(date => sessions.filter(session => session.date === date).reduce((sum, session) => sum + Number(session.minutes || 0), 0) / 60);
+  const completionByDay = week.map(date => tasks.some(task => task.dueDate === date && task.done) || sessions.some(session => session.date === date) ? 1 : 0);
+  const topSubject = subjectStats[0]?.subject || "None";
+  return { completionRate, totalHours, totalSessions: sessions.length, atRisk, subjectStats, studyByDay, completionByDay, topSubject };
 }
 
 function setPage(page) {
@@ -450,23 +511,26 @@ function calendarPage() {
 }
 
 function analyticsPage() {
+  const data = analyticsData();
   return appShell(`
     <section class="page active">
       <div class="page-head">
-        <div><p class="subtle">Analytics</p><h2>Weekly performance insights</h2></div>
+        <div><p class="subtle">Analytics</p><h2>Insights based on your tasks and study sessions</h2></div>
         <button class="btn">${icon("Chart")} Export report</button>
       </div>
       <div class="grid cols-4">
-        ${stat("87%", "Completion rate", "#22C55E", "+9% this week")}
-        ${stat("31h", "Total study time", "#6366F1", "Across 18 sessions")}
-        ${stat("Math", "Top subject", "#8B5CF6", "11 tasks completed")}
-        ${stat("2", "At-risk deadlines", "#F59E0B", "Need reminders")}
+        ${stat(`${data.completionRate}%`, "Completion rate", "#22C55E", `${state.tasks.filter(task => task.done).length}/${state.tasks.length} assignments done`)}
+        ${stat(`${data.totalHours.toFixed(1)}h`, "Total study time", "#6366F1", `Across ${data.totalSessions} sessions`)}
+        ${stat(data.topSubject, "Top subject", "#8B5CF6", "Best combined progress")}
+        ${stat(data.atRisk, "At-risk deadlines", "#F59E0B", "Incomplete or high priority")}
       </div>
       <div class="grid cols-2" style="margin-top:1rem">
-        <div class="panel"><div class="panel-title"><h3>Study hours tracking</h3><span class="tag">7 days</span></div>${barChart([2, 5, 4, 6, 3, 7, 4])}</div>
-        <div class="panel"><div class="panel-title"><h3>Subject-wise productivity</h3><span class="tag">Live</span></div>${subjectBars()}</div>
-        <div class="panel"><div class="panel-title"><h3>Streak history graph</h3><span class="tag">Consistency</span></div>${barChart([1, 1, 1, 0.4, 1, 1, 1, 1])}</div>
-        <div class="panel"><div class="panel-title"><h3>AI-powered study suggestions</h3><span class="tag">Smart</span></div><p class="subtle">Schedule Science before English tomorrow. Your Science completion dips after 8 PM, while writing tasks perform better later.</p><br><button class="btn primary">Apply suggested plan</button></div>
+        <div class="panel"><div class="panel-title"><h3>Study hours tracking</h3><span class="tag">Selected week</span></div>${barChart(data.studyByDay, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])}</div>
+        <div class="panel"><div class="panel-title"><h3>Subject-wise productivity</h3><span class="tag">From tasks + hours</span></div>${subjectBars(data.subjectStats)}</div>
+        <div class="panel"><div class="panel-title"><h3>Consistency graph</h3><span class="tag">${data.completionByDay.filter(Boolean).length}/7 active days</span></div>${barChart(data.completionByDay, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])}</div>
+        <div class="panel"><div class="panel-title"><h3>Log study session</h3><span class="tag">Updates analytics</span></div>${studySessionForm()}</div>
+        <div class="panel"><div class="panel-title"><h3>AI-powered study suggestions</h3><span class="tag">Smart</span></div><p class="subtle">${studySuggestion(data)}</p><br><button class="btn primary" onclick="toast('Suggested plan added to your focus queue')">Apply suggested plan</button></div>
+        <div class="panel"><div class="panel-title"><h3>Recent study sessions</h3><span class="tag">${data.totalSessions}</span></div>${recentSessions()}</div>
       </div>
     </section>
   `);
@@ -564,20 +628,42 @@ function faq(question, answer) {
   return `<details><summary>${question}</summary><p class="subtle">${answer}</p></details>`;
 }
 
-function barChart(values) {
-  const labels = ["M", "T", "W", "T", "F", "S", "S", "M"];
-  const max = Math.max(...values);
+function barChart(values, labels = ["M", "T", "W", "T", "F", "S", "S", "M"]) {
+  const max = Math.max(...values, 1);
   return `<div class="chart">${values.map((value, index) => `<div class="bar-wrap"><div class="bar" style="height:${Math.max(12, (value / max) * 180)}px"></div><span>${labels[index]}</span></div>`).join("")}</div>`;
 }
 
-function subjectBars() {
-  const data = [
-    ["Math", 88, "#6366F1"],
-    ["Science", 72, "#22C55E"],
-    ["English", 66, "#8B5CF6"],
-    ["History", 54, "#F59E0B"]
-  ];
-  return data.map(([name, value, color]) => `<div style="margin:.85rem 0"><div class="panel-title"><strong>${name}</strong><span class="tag">${value}%</span></div><div style="height:.75rem;background:rgba(148,163,184,.18);border-radius:999px;overflow:hidden"><div style="height:100%;width:${value}%;background:${color};border-radius:999px"></div></div></div>`).join("");
+function subjectBars(data) {
+  if (!data.length) return `<p class="subtle">Add tasks or study sessions to see subject productivity.</p>`;
+  return data.map(item => `<div style="margin:.85rem 0"><div class="panel-title"><strong>${item.subject}</strong><span class="tag">${item.productivity}% - ${(item.minutes / 60).toFixed(1)}h</span></div><div style="height:.75rem;background:rgba(148,163,184,.18);border-radius:999px;overflow:hidden"><div style="height:100%;width:${item.productivity}%;background:${item.color};border-radius:999px"></div></div><p class="subtle">${item.completed}/${item.tasks || 0} assignments complete</p></div>`).join("");
+}
+
+function studySessionForm() {
+  return `
+    <form onsubmit="addStudySession(event)">
+      <div class="form-row">
+        <div class="field" style="flex:1"><label>Date</label><input name="date" type="date" value="${state.selectedDate}" /></div>
+        <div class="field" style="flex:1"><label>Minutes</label><input name="minutes" type="number" min="5" max="360" value="${state.settings.focusMinutes}" /></div>
+      </div>
+      <div class="field"><label>Subject</label><select name="subject">${["Math", "Science", "English", "History"].map(subject => `<option>${subject}</option>`).join("")}</select></div>
+      <button class="btn primary" style="width:100%">Save study session</button>
+    </form>
+  `;
+}
+
+function recentSessions() {
+  const sessions = [...(state.studySessions || [])].sort((a, b) => `${b.date}`.localeCompare(a.date)).slice(0, 5);
+  if (!sessions.length) return `<p class="subtle">No study sessions logged yet.</p>`;
+  return `<div class="timeline">${sessions.map(session => timeline(displayTime("12:00"), `${session.subject} - ${session.minutes} minutes`, subjectColor(session.subject), { subject: displayDate(session.date), priority: "Study", reminder: "Logged session" })).join("")}</div>`;
+}
+
+function studySuggestion(data) {
+  const weakest = [...data.subjectStats].sort((a, b) => a.productivity - b.productivity)[0];
+  const urgent = state.tasks.filter(task => !task.done).sort((a, b) => parseIsoDate(a.dueDate) - parseIsoDate(b.dueDate))[0];
+  if (urgent && weakest) return `Focus on ${urgent.subject} next: "${urgent.title}" is still open, and ${weakest.subject} currently has the lowest productivity score.`;
+  if (urgent) return `Start with "${urgent.title}" because it is your next incomplete assignment.`;
+  if (weakest) return `Add one short ${weakest.subject} review session to keep your subject balance healthy.`;
+  return "Add assignments and study sessions to generate personalized recommendations.";
 }
 
 function taskCard(task) {
@@ -752,6 +838,23 @@ function setVisibleMonth(monthKey) {
   state.selectedDate = `${monthKey}-${String(selectedDay).padStart(2, "0")}`;
   saveState();
   render();
+}
+
+function addStudySession(event) {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  const session = {
+    id: Date.now(),
+    date: data.get("date") || state.selectedDate,
+    subject: data.get("subject") || "Math",
+    minutes: Math.max(5, Math.min(360, Number(data.get("minutes")) || state.settings.focusMinutes))
+  };
+  state.studySessions = [session, ...(state.studySessions || [])];
+  state.selectedDate = session.date;
+  state.visibleMonth = session.date.slice(0, 7);
+  saveState();
+  render();
+  toast("Study session saved");
 }
 
 function changeMonth(offset) {
